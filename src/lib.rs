@@ -14,6 +14,8 @@
 //! - It has no dependency on `std` or on an allocator
 //! - It only has one dependency
 //!
+//! Requires Rust 1.68 or later for `core::pin::pin!`. No allocator is needed.
+//!
 //! ## The Design
 //!
 //! This crate intentionally violates one of the guidelines of `Future`: as of Rust 1.46, the
@@ -21,7 +23,7 @@
 //! of `core::future::Future` says:
 //!
 //! > The `poll` function is not called repeatedly in a tight loop -- instead, it should only be
-//! called when the future indicates that it is ready to make progress (by calling `wake()`).
+//! > called when the future indicates that it is ready to make progress (by calling `wake()`).
 //!
 //! When no Future can make progress, a well-behaved executor should suspend execution and
 //! wait until an external event resumes execution. As far as I know, though, there is not a
@@ -44,7 +46,7 @@
 #![no_std]
 
 use core::future::Future;
-use core::sync::atomic::spin_loop_hint;
+use core::hint::spin_loop;
 use core::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 
 // TODO audit that this noop waker implementations aren't doing anything bad
@@ -71,14 +73,15 @@ fn noop_waker() -> RawWaker {
 /// Continuously poll a future until it returns `Poll::Ready`. This is not normally how an
 /// executor should work, because it runs the CPU at 100%.
 pub fn spin_on<F: Future>(future: F) -> F::Output {
-    pin_utils::pin_mut!(future);
+    // Pin once so even a !Unpin future stays in place across repeated polls.
+    let mut future = core::pin::pin!(future);
     let waker = &unsafe { Waker::from_raw(noop_waker()) };
     let mut cx = Context::from_waker(waker);
     loop {
         if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
             return output;
         }
-        spin_loop_hint();
+        spin_loop();
     }
 }
 
@@ -107,6 +110,15 @@ mod tests {
     #[test]
     fn ready() {
         crate::spin_on(async {});
+    }
+
+    #[test]
+    fn async_block_can_suspend_and_return_a_value() {
+        let result = crate::spin_on(async {
+            CountFuture(2).await;
+            42
+        });
+        assert_eq!(result, 42);
     }
 
     #[test]

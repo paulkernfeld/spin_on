@@ -16,6 +16,8 @@ The advantages of this crate are:
 - It has no dependency on `std` or on an allocator
 - It only has one dependency
 
+Requires Rust 1.68 or later for `core::pin::pin!`. No allocator is needed.
+
 ### The Design
 
 This crate intentionally violates one of the guidelines of `Future`: as of Rust 1.46, the
@@ -23,7 +25,7 @@ This crate intentionally violates one of the guidelines of `Future`: as of Rust 
 of `core::future::Future` says:
 
 > The `poll` function is not called repeatedly in a tight loop -- instead, it should only be
-called when the future indicates that it is ready to make progress (by calling `wake()`).
+> called when the future indicates that it is ready to make progress (by calling `wake()`).
 
 When no Future can make progress, a well-behaved executor should suspend execution and
 wait until an external event resumes execution. As far as I know, though, there is not a
